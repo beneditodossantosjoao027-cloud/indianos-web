@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indianos Remaster</title>
+<style>
+body{margin:0;background:#0b0f14;color:#e6edf3;font-family:system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column}
+header{padding:12px;text-align:center;color:#3ddc97;font-weight:700}
+#chat{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:85%;padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:#1b232d;align-self:flex-start}
+.eu{background:#14503a;align-self:flex-end}
+.msg img{max-width:100%;border-radius:8px}
+footer{padding:10px;display:flex;flex-wrap:wrap;gap:6px}
+input[type=text]{flex:1 1 100%;padding:12px;border-radius:10px;border:1px solid #2b3642;background:#111821;color:inherit}
+button,label{padding:10px 14px;border:0;border-radius:10px;background:#1b232d;color:inherit;cursor:pointer}
+#enviar{background:#3ddc97;color:#06130d;font-weight:700;margin-left:auto}
+</style>
+</head>
+<body>
+<header>INDIANOS REMASTER</header>
+<div id="chat"></div>
+<footer>
+  <input type="text" id="texto" placeholder="Fale com a Indianos..." maxlength="4000">
+  <label>📎 Foto<input type="file" id="foto" accept="image/png,image/jpeg,image/webp" hidden></label>
+  <button id="mic">🎤 Falar</button>
+  <button id="desenhar">🎨 Criar imagem</button>
+  <button id="voz">🔇 Voz</button>
+  <button id="enviar">Enviar</button>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const historico = [];
+let imagem = null, voz = false, ocupado = false;
+
+function balao(texto, eu) {
+  const d = document.createElement("div");
+  d.className = "msg" + (eu ? " eu" : "");
+  d.textContent = texto;
+  $("chat").appendChild(d);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return d;
+}
+
+async function enviar() {
+  const texto = $("texto").value.trim();
+  if (ocupado || (!texto && !imagem)) return;
+  ocupado = true;
+  balao(texto || "📎 (foto)", true);
+  $("texto").value = "";
+  const espera = balao("pensando...");
+  try {
+    const r = await fetch("/chat", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({texto, imagem, historico})});
+    const d = await r.json();
+    espera.textContent = d.resposta || d.erro;
+    if (d.resposta) {
+      historico.push({role: "user", text: texto || "(foto)"}, {role: "model", text: d.resposta});
+      if (voz) {
+        const fala = new SpeechSynthesisUtterance(d.resposta);
+        fala.lang = "pt-BR";
+        speechSynthesis.speak(fala);
+      }
+    }
+  } catch {
+    espera.textContent = "Não consegui falar com o servidor.";
+  }
+  imagem = null;
+  $("foto").value = "";
+  ocupado = false;
+}
+
+$("enviar").onclick = enviar;
+$("texto").onkeydown = e => { if (e.key === "Enter") enviar(); };
+
+$("foto").onchange = e => {
+  const arq = e.target.files[0];
+  if (!arq) return;
+  if (arq.size > 4e6) return balao("Foto muito grande (máximo 4 MB).");
+  const leitor = new FileReader();
+  leitor.onload = () => {
+    imagem = {tipo: arq.type, dados: leitor.result.split(",")[1]};
+    balao("Foto anexada. Escreva sua pergunta e clique em Enviar.");
+  };
+  leitor.readAsDataURL(arq);
+};
+
+$("desenhar").onclick = () => {
+  const pedido = $("texto").value.trim();
+  if (!pedido) return balao("Escreva o que quer desenhar e clique em Criar imagem.");
+  balao("🎨 " + pedido, true);
+  $("texto").value = "";
+  const caixa = balao("gerando imagem...");
+  const img = new Image();
+  img.onload = () => caixa.replaceChildren(img);
+  img.onerror = () => caixa.textContent = "Não consegui gerar a imagem. Tente de novo.";
+  img.src = "https://image.pollinations.ai/prompt/" + encodeURIComponent(pedido) + "?width=768&height=768&nologo=true";
+};
+
+$("voz").onclick = () => {
+  voz = !voz;
+  $("voz").textContent = voz ? "🔊 Voz" : "🔇 Voz";
+  if (!voz) speechSynthesis.cancel();
+};
+
+const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+$("mic").onclick = () => {
+  if (!Rec) return balao("Este navegador não reconhece voz. Tente o Chrome.");
+  const rec = new Rec();
+  rec.lang = "pt-BR";
+  rec.onresult = e => { $("texto").value = e.results[0][0].transcript; enviar(); };
+  rec.start();
+};
+
+balao("Oi! Eu sou a Indianos. Como posso ajudar?");
+</script>
+</body>
+</html>
