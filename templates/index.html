@@ -92,7 +92,24 @@ $("desenhar").onclick = () => {
   $("texto").value = "";
   const caixa = balao("gerando imagem...");
   const img = new Image();
-  img.onload = () => caixa.replaceChildren(img);
+  img.onload = () => {
+  const botao = document.createElement("button");
+  botao.textContent = "⬇️ Baixar";
+  botao.onclick = async () => {
+    try {
+      const r = await fetch(img.src);
+      if (!r.ok) throw new Error();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await r.blob());
+      a.download = "indianos.jpg";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch {
+      window.open(img.src, "_blank");
+    }
+  };
+  caixa.replaceChildren(img, document.createElement("br"), botao);
+};
   img.onerror = () => caixa.textContent = "Não consegui gerar a imagem. Tente de novo.";
   img.src = "https://image.pollinations.ai/prompt/" + encodeURIComponent(pedido) + "?width=768&height=768&nologo=true";
 };
